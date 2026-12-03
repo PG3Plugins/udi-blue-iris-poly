@@ -88,7 +88,6 @@ class Controller(udi_interface.Node):
             #Get System Name:
             self.system_name = r.json()["data"]["system name"]
             LOGGER.info('Connected to %s', str(self.system_name))
-            self.fillPanels()
             return True
 
         except Exception as ex:
@@ -105,11 +104,6 @@ class Controller(udi_interface.Node):
         self.initialized = True
         return True
 
-
-    def fillPanels(self):
-        for node in self.poly.nodes():
-            node.reportDrivers()
-
     def shortPoll(self, pollflag):
         if not self.initialized: return False #ensure discovery is completed before polling
         if 'longPoll' in pollflag:
@@ -120,7 +114,7 @@ class Controller(udi_interface.Node):
             self.cameras = self.cmd("camlist")
             if not self.cameras: 
                 LOGGER.error('We are not connected to server, re-connect')
-                self.setDriver('GV1',3)
+                self.setDriver('GV1',3, True, True)
                 self.initialized = False
                 self.reconnect()
             else:
@@ -130,18 +124,18 @@ class Controller(udi_interface.Node):
         except Exception as ex:
             # error trying to query server, mark as disconnect and re-connect
             LOGGER.error('Error processing shortPoll for %s: %s', self.name, str(ex))
-            self.setDriver('GV1',3)
+            self.setDriver('GV1',3, True, True)
             self.initialized = False
             self.reconnect()
 
     def query(self, command=None):
         try:
             _status = self.cmd("status")
-            self.setDriver('GV1',_status["signal"])
-            self.setDriver('GV2',_status["profile"])
+            self.setDriver('GV1',_status["signal"], True, True)
+            self.setDriver('GV2',_status["profile"], True, True)
         except Exception as ex:
             LOGGER.error('Error querying Blue Iris %s', self.name)
-            self.setDriver('GV1',3) #If there was an error querying the server, set the status to "Disconnected" so that the ISY can trigger an appropriate action (after a time delay set in ISY program).
+            self.setDriver('GV1',3, True, True) #If there was an error querying the server, set the status to "Disconnected" so that the ISY can trigger an appropriate action (after a time delay set in ISY program).
             self.initialized = False
             self.reconnect()
 
@@ -157,9 +151,13 @@ class Controller(udi_interface.Node):
                     _name = cam['optionDisplay']
                     if not self.poly.getNode(_address) and _name[0] != '+': #if the name starts with a '+', it's not a camera
                         if cam['ptz']:
-                            self.poly.addNode(camNodePTZ(self.poly, self.address, _address, _name, _shortName))
+                            cnode = camNodePTZ(self.poly, self.address, _address, _name, _shortName))
+                            self.poly.addNode(cnode)
+                            cnode.query()
                         else:
-                            self.poly.addNode(camNode(self.poly, self.address, _address, _name, _shortName))
+                            cnode = camNode(self.poly, self.address, _address, _name, _shortName))
+                            self.poly.addNode(cnode)
+                            cnode.query()
             self.initialized = True
             return True
         except Exception as ex:
@@ -252,7 +250,7 @@ class camNode(udi_interface.Node):
         controller.subscribe(controller.START, self.start, address)
 
     def start(self):
-        self.query()
+        self.query('force')
 
     def trigger(self, command):
         LOGGER.info('Triggering camera: %s', str(self.name))
@@ -276,6 +274,7 @@ class camNode(udi_interface.Node):
         self.parent.cmd("camconfig", {"camera": self.shortName, "enable": False})
 
     def query(self, command=None):
+        force = False
         try:
             for cam in self.parent.cameras:
                 if cam['optionValue'] == self.shortName:
@@ -285,16 +284,19 @@ class camNode(udi_interface.Node):
             LOGGER.error('Error querying %s: %s', self.address, str(ex))
             return False
 
+        if command == 'force':
+            force = True
+
         try:
-            self.setDriver('ST', int(_cam["isTriggered"]))
-            self.setDriver('GV1', int(_cam["isEnabled"]))
+            self.setDriver('ST', int(_cam["isTriggered"]), True, force)
+            self.setDriver('GV1', int(_cam["isEnabled"]), True, force)
             _connected = _cam["isOnline"] and not _cam["isNoSignal"]
-            self.setDriver('GV2', int(_connected))
-            self.setDriver('GV3', int(_cam["isMotion"]))
-            self.setDriver('GV4', int(_cam["isAlerting"]))
-            self.setDriver('GV5', int(_cam["isPaused"]))
-            self.setDriver('GV6', int(_cam["isRecording"]))
-            self.setDriver('GV7', _cam["profile"])
+            self.setDriver('GV2', int(_connected), True, force)
+            self.setDriver('GV3', int(_cam["isMotion"]), True, force)
+            self.setDriver('GV4', int(_cam["isAlerting"]), True, force)
+            self.setDriver('GV5', int(_cam["isPaused"]), True, force)
+            self.setDriver('GV6', int(_cam["isRecording"]), True, force)
+            self.setDriver('GV7', _cam["profile"], True, force)
         except Exception as ex:
             LOGGER.error('Error querying %s: %s', self.name, str(ex))
             return False
@@ -387,7 +389,7 @@ class camNodePTZ(camNode):
 if __name__ == "__main__":
     try:
         polyglot = udi_interface.Interface([])
-        polyglot.start('2.0.5')
+        polyglot.start('2.0.6')
         Controller(polyglot, 'controller', 'controller', 'BlueIrisNodeServer')
         polyglot.runForever()
     except (KeyboardInterrupt, SystemExit):
