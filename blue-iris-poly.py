@@ -389,7 +389,7 @@ class camNodePTZ(camNode):
 if __name__ == "__main__":
     try:
         polyglot = udi_interface.Interface([])
-        polyglot.start('2.0.6')
+        polyglot.start('2.0.7')
         Controller(polyglot, 'controller', 'controller', 'BlueIrisNodeServer')
         polyglot.runForever()
     except (KeyboardInterrupt, SystemExit):
