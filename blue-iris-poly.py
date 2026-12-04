@@ -151,11 +151,11 @@ class Controller(udi_interface.Node):
                     _name = cam['optionDisplay']
                     if not self.poly.getNode(_address) and _name[0] != '+': #if the name starts with a '+', it's not a camera
                         if cam['ptz']:
-                            cnode = camNodePTZ(self.poly, self.address, _address, _name, _shortName))
+                            cnode = camNodePTZ(self.poly, self.address, _address, _name, _shortName)
                             self.poly.addNode(cnode)
                             cnode.query()
                         else:
-                            cnode = camNode(self.poly, self.address, _address, _name, _shortName))
+                            cnode = camNode(self.poly, self.address, _address, _name, _shortName)
                             self.poly.addNode(cnode)
                             cnode.query()
             self.initialized = True
